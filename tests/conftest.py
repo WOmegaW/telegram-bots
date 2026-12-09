@@ -119,6 +119,8 @@ import flask_app  # noqa: E402
 
 FAKE = FakeTelegram()
 flask_app.bot.session = FAKE
+from bot.quiet import install as _install_quiet  # noqa: E402
+QUIET = _install_quiet(FAKE, flask_app.cfg)     # тихие часы — как в make_bot
 
 
 def make_init_data(user_id: int = USER_ID, start_param: str = str(CHAT), auth_date: int | None = None,
@@ -151,6 +153,8 @@ def clean_state():
     con.commit()
     con.close()
     FAKE.reset()
+    # по умолчанию тесты идут «днём» — иначе ночной запуск тестов давал бы тихие сообщения
+    QUIET.now = lambda: dt.datetime.now(flask_app.cfg.tz).replace(hour=12, minute=0)
     yield
 
 

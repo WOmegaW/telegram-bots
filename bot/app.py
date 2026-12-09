@@ -13,6 +13,7 @@ from .config import Config
 from .db import Database
 from .handlers import router
 from .http_session import UrllibProxySession
+from .quiet import install as install_quiet_hours
 from .storage import SQLiteStorage
 
 COMMANDS = [
@@ -62,6 +63,7 @@ class StoresMiddleware(BaseMiddleware):
 
 def make_bot(cfg: Config) -> Bot:
     session = UrllibProxySession(cfg.proxy) if cfg.proxy else AiohttpSession()
+    install_quiet_hours(session, cfg)      # ночью в группы — без звука
     return Bot(cfg.bot_token, session=session,
                default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 

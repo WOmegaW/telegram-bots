@@ -60,6 +60,7 @@ GitHub Actions morning.yml (07:07, 08:07, 08:37 UTC) ──► POST /__daily —
 | `bot/db.py` | схема + миграции (`MIGRATIONS`: новые колонки докидываются в старую базу), статусы `active/discounted/written_off/sold` |
 | `bot/http_session.py` | сессия aiogram через **urllib** + прокси, с повтором при 503 |
 | `bot/backup.py`, `bot/restore.py` | резервная копия (zip: `expiry.db`, `товары.csv`, `фото/`, `ПРОЧТИ.txt`) и восстановление |
+| `bot/quiet.py` | тихие часы: `QUIET_FROM`–`QUIET_TO` (21:00–09:00) всё в группы — `disable_notification` (middleware сессии; в тестах `conftest.QUIET`, по умолчанию «полдень») |
 | `bot/storage.py` | шаги диалога (FSM) в SQLite — нужно для webhook-режима |
 | `bot/webapp.py` | API: `/api/state`, `/api/products` (+`/edit`, `/discount`, `/sold`, `/writeoff`, `/delete`), `/api/lookup/<код>`, `/api/catalog` (все когда-либо внесённые штрихкоды), `/api/photo[64]/<id>/<подпись>` |
 | `webapp/index.html` | всё мини-приложение (один файл: HTML+CSS+JS), своя тема светлая/тёмная |

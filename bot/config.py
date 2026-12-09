@@ -23,6 +23,8 @@ class Config:
     webhook_secret: str
     webapp_enabled: bool
     owner_ids: frozenset[int]
+    quiet_from: time
+    quiet_to: time
 
 
 def load_config() -> Config:
@@ -40,6 +42,10 @@ def load_config() -> Config:
 
     hh, mm = os.getenv("NOTIFY_TIME", "09:00").split(":")
 
+    def hhmm(name: str, default: str) -> time:
+        h, m = (os.getenv(name, "").strip() or default).split(":")
+        return time(int(h), int(m))
+
     return Config(
         bot_token=token,
         allowed_chat_ids=ids,
@@ -53,4 +59,6 @@ def load_config() -> Config:
         or hashlib.sha256(token.encode()).hexdigest()[:32],
         webapp_enabled=os.getenv("WEBAPP", "1").strip() not in {"0", "false", "no", ""},
         owner_ids=frozenset(int(x) for x in os.getenv("BOT_OWNER_IDS", "").replace(" ", "").split(",") if x),
+        quiet_from=hhmm("QUIET_FROM", "21:00"),   # с этого времени в группы — без звука
+        quiet_to=hhmm("QUIET_TO", "09:00"),       # до этого времени
     )
