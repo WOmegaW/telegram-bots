@@ -25,6 +25,7 @@ class Config:
     owner_ids: frozenset[int]
     quiet_from: time
     quiet_to: time
+    group_reminders: bool
 
 
 def load_config() -> Config:
@@ -61,4 +62,7 @@ def load_config() -> Config:
         owner_ids=frozenset(int(x) for x in os.getenv("BOT_OWNER_IDS", "").replace(" ", "").split(",") if x),
         quiet_from=hhmm("QUIET_FROM", "21:00"),   # с этого времени в группы — без звука
         quiet_to=hhmm("QUIET_TO", "09:00"),       # до этого времени
+        # напоминания «скидка/списать» и утренний план в группу. Выключены по решению владельца
+        # (09.12.2026): всё смотрят в приложении. Включить: GROUP_REMINDERS=1
+        group_reminders=os.getenv("GROUP_REMINDERS", "0").strip() in {"1", "true", "yes"},
     )

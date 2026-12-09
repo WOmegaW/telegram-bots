@@ -31,6 +31,7 @@ os.environ.update({
     "WEBHOOK_SECRET": "test_webhook_secret_123456",
     "STORE_TZ": "Europe/Madrid",
     "MORNING_ON_ACTIVITY": "0",
+    "GROUP_REMINDERS": "1",   # старые тесты проверяют напоминания; выключенный режим — test_no_reminders.py
 })
 os.environ.pop("PROXY_URL", None)
 

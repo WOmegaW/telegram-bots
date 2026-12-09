@@ -71,6 +71,8 @@ class Notifier:
 
     async def notify_product(self, p: Product) -> None:
         """Отправляет оповещение по товару, если оно сейчас положено и ещё не отправлялось."""
+        if not self.cfg.group_reminders:      # напоминания в группу выключены — всё видно в приложении
+            return
         today = self.today()
         stage = self._due_stage(p, today)
         if stage is None:
@@ -140,6 +142,8 @@ class Notifier:
 
     async def send_morning_plan(self) -> int:
         """Утренний план в каждую группу. Возвращает, в сколько групп отправлено."""
+        if not self.cfg.group_reminders:
+            return 0
         today = self.today()
         products = await self.db.list_all_open()
         sent = 0
