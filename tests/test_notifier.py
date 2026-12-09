@@ -94,10 +94,10 @@ def test_routine_runs_once_a_day_and_not_before_nine(client, auth, chat, tg, mon
     tg.calls.clear()
     at(monkeypatch, 8)
     r = flask_app.run(flask_app.notifier.morning_routine())
-    assert "рано" in r["skipped"] and plans(tg) == []
+    assert "вне окна" in r["skipped"] and plans(tg) == []
     at(monkeypatch, 9)
     r = flask_app.run(flask_app.notifier.morning_routine())
-    assert r["plan_sent_to"] == 1 and "уже отправлена" in r["backup"]   # копию сегодня уже прислал /backup_here
+    assert r["plan_sent_to"] == 1 and "уже отправлена" in r["backup_result"]   # копию сегодня уже прислал /backup_here
     assert len(plans(tg)) == 1
     tg.calls.clear()
     at(monkeypatch, 10)                                        # второй запуск (другой cron) — ничего
@@ -105,7 +105,7 @@ def test_routine_runs_once_a_day_and_not_before_nine(client, auth, chat, tg, mon
     assert tg.calls == []
     at(monkeypatch, 9, day_shift=1)                             # на следующий день — снова, и с копией
     r = flask_app.run(flask_app.notifier.morning_routine())
-    assert len(plans(tg)) == 1 and "копия отправлена" in r["backup"] and "SendDocument" in tg.names()
+    assert len(plans(tg)) == 1 and "копия отправлена" in r["backup_result"] and "SendDocument" in tg.names()
 
 
 def test_daily_endpoint(client, auth, tg, monkeypatch):
@@ -127,8 +127,8 @@ def test_late_run_does_not_send_good_morning_in_the_evening(client, auth, chat, 
     tg.calls.clear()
     at(monkeypatch, 18, day_shift=1)
     r = flask_app.run(flask_app.notifier.morning_routine())
-    assert "поздно" in r["skipped"] and plans(tg) == []
-    assert "копия отправлена" in r["backup"]                  # копия за день всё равно приходит
+    assert "вне окна" in r["skipped"] and plans(tg) == []
+    assert "копия отправлена" in r["backup_result"]           # копия за день всё равно приходит
     at(monkeypatch, 11, day_shift=1)                             # а в 11:05 план ещё уместен
     assert flask_app.run(flask_app.notifier.morning_routine())["plan_sent_to"] == 1
 
@@ -183,3 +183,35 @@ def test_morning_plan_on_first_activity_if_alarm_missed(client, auth, tg, monkey
     client.get("/api/state", headers=auth).close()   # повторно — не дублирует
     assert len(plans(tg)) == 1
 
+
+
+def group_messages(tg):
+    """Всё, что бот отправил в группу магазина (план, напоминания с фото, любые сообщения)."""
+    return [(n, m) for n, m in tg.calls if n.startswith("Send") and getattr(m, "chat_id", None) == CHAT]
+
+
+def test_night_run_sends_nothing_to_the_group(client, auth, chat, tg, monkeypatch):
+    """09.12.2026: GitHub прислал «утренний» запуск в 23:16 — бот разослал в группу, что уценить и
+    списать, пока все спали. Вне 9:00–12:00 в группу не уходит НИЧЕГО; копия — тихо в личку."""
+    monkeypatch.setenv("DEPLOY_SECRET", "s3cret-value-123456")
+    add_product(client, auth, barcode="4600000000001", name="Хлеб", expiry_days=3)    # завтра — пора скидку
+    add_product(client, auth, barcode="4600000000002", name="Йогурт", expiry_days=1)  # завтра — списать
+    chat.message("/backup_here", private=True)
+    for hour in (23, 0, 6, 8, 12, 18):
+        tg.calls.clear()
+        at(monkeypatch, hour, day_shift=1)
+        r = client.post("/__daily", headers={"X-Deploy-Secret": "s3cret-value-123456"})
+        assert r.status_code == 200, (hour, r.data[:300])
+        r.close()
+        assert group_messages(tg) == [], hour
+    # копия за день всё равно ушла — тихо, в личный чат администратора
+    docs = [m for n, m in tg.calls if n == "SendDocument"]
+    assert all(d.chat_id != CHAT and d.disable_notification for d in docs)
+    # а в 9:05 — и план, и напоминания с фото
+    tg.calls.clear()
+    at(monkeypatch, 9, day_shift=1)
+    r = client.post("/__daily", headers={"X-Deploy-Secret": "s3cret-value-123456"})
+    r.close()
+    sent = group_messages(tg)
+    assert any(n == "SendMessage" and "План на" in m.text for n, m in sent)
+    assert sum(n == "SendPhoto" for n, _ in sent) == 2

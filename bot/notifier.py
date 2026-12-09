@@ -160,6 +160,11 @@ class Notifier:
         t = self.cfg.notify_time
         return t.replace(hour=min(23, t.hour + self.MORNING_WINDOW_HOURS))
 
+    def in_window(self, now: datetime | None = None) -> bool:
+        """Утреннее окно (9:00–12:00 по Мадриду) — только тогда бот сам пишет в группы."""
+        t = (now or self.now()).time()
+        return self.cfg.notify_time <= t < self.window_end()
+
     async def morning_routine(self, force: bool = False, max_fetch: int | None = None,
                               with_backup: bool = True) -> dict:
         """Всё утреннее разом — и ровно один раз за день, кто бы ни запустил
@@ -169,20 +174,17 @@ class Notifier:
         today = now.date().isoformat()
         report: dict = {"date": today, "local_time": now.strftime("%H:%M")}
         if not force:
-            if now.time() < self.cfg.notify_time:
-                report["skipped"] = f"ещё рано — утренний план в {self.cfg.notify_time.strftime('%H:%M')}"
-                return report
-            if now.time() >= self.window_end():
-                # запуск опоздал (GitHub бывает задерживает расписание на часы) — «Доброе утро»
-                # вечером никому не нужно. Напоминания по партиям и копия — всё равно.
-                report["skipped"] = (f"поздно — утренний план отправляется только до "
-                                     f"{self.window_end().strftime('%H:%M')}")
-                await self.run_checks()
-                try:
-                    report["backup"] = await self.send_all_backups(max_fetch=max_fetch)
-                except Exception as e:
-                    log.exception("Не удалось отправить резервную копию")
-                    report["backup"] = f"ошибка: {e}"
+            if not self.in_window(now):
+                # вне 9:00–12:00 в группы НЕ пишем ничего: люди спят (GitHub присылает «утренний»
+                # запуск с опозданием на 12–14 часов, 09.12.2026 — в 23:16). Только тихая копия в личку.
+                report["skipped"] = (f"вне окна — в группу пишу только с {self.cfg.notify_time.strftime('%H:%M')} "
+                                     f"до {self.window_end().strftime('%H:%M')}")
+                if with_backup and now.time() >= self.window_end():
+                    try:
+                        report["backup_result"] = await self.send_all_backups(max_fetch=max_fetch)
+                    except Exception as e:
+                        log.exception("Не удалось отправить резервную копию")
+                        report["backup_result"] = f"ошибка: {e}"
                 return report
             if await self.db.get_setting("morning_last_day") == today:
                 report["skipped"] = "сегодня уже отправлено"
@@ -193,10 +195,10 @@ class Notifier:
         if not with_backup:          # быстрый режим для внешнего будильника (лимит 30 с)
             return report
         try:
-            report["backup"] = await self.send_all_backups(max_fetch=max_fetch)
+            report["backup_result"] = await self.send_all_backups(max_fetch=max_fetch)
         except Exception as e:
             log.exception("Не удалось отправить резервную копию")
-            report["backup"] = f"ошибка: {e}"
+            report["backup_result"] = f"ошибка: {e}"
         return report
 
     async def send_daily_summary(self) -> None:
@@ -257,7 +259,7 @@ class Notifier:
         while True:
             try:
                 await self.morning_routine()
-                if self.now().time() >= self.cfg.notify_time:
+                if self.in_window():
                     await self.run_checks()
             except Exception:
                 log.exception("Ошибка в цикле проверки сроков")

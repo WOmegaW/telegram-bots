@@ -87,8 +87,9 @@ def daily():
     except Exception as e:
         logging.exception("Утренний запуск не удался")
         return jsonify(ok=False, error=str(e)), 500
-    resp = jsonify(ok=True, backup="отправляется после ответа" if not plan_only else "не запрашивалась", **report)
-    return resp if plan_only else _backup_later(resp)
+    out = {"ok": True, **report,
+           "backup": "отправляется после ответа" if not plan_only else "не запрашивалась"}
+    return jsonify(out) if plan_only else _backup_later(jsonify(out))
 
 
 # Подстраховка: если будильник не сработал, утренний план уйдёт при первом действии сотрудников
@@ -104,7 +105,7 @@ def _morning_on_activity(response):
     if os.getenv("MORNING_ON_ACTIVITY", "1") != "1":     # в тестах выключено, проверяется отдельно
         return response
     now = notifier.now()
-    if _morning_checked_day == now.date() or not (cfg.notify_time <= now.time() < notifier.window_end()):
+    if _morning_checked_day == now.date() or not notifier.in_window(now):
         return response
 
     def go():
